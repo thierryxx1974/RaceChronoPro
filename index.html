@@ -1,0 +1,2039 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RaceChrono Pro — Android Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    },
+                    colors: {
+                        cockpit: {
+                            bg: '#060911',
+                            panel: '#0d1320',
+                            card: '#131c2e',
+                            border: '#1f2b42'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #060911;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        .font-mono-num {
+            font-family: 'JetBrains Mono', monospace;
+            font-variant-numeric: tabular-nums;
+        }
+        .shift-led {
+            height: 12px;
+            border-radius: 4px;
+            background-color: #162033;
+            border: 1px solid #263552;
+            transition: transform 80ms ease, background-color 80ms ease, box-shadow 80ms ease;
+        }
+        .shift-led.active-green {
+            background-color: #22c55e;
+            box-shadow: 0 0 10px rgba(34, 197, 94, 0.85);
+            transform: scaleY(1.12);
+        }
+        .shift-led.active-yellow {
+            background-color: #facc15;
+            box-shadow: 0 0 10px rgba(250, 204, 21, 0.85);
+            transform: scaleY(1.15);
+        }
+        .shift-led.active-red {
+            background-color: #ef4444;
+            box-shadow: 0 0 12px rgba(239, 68, 68, 0.95);
+            transform: scaleY(1.2);
+        }
+        .toast-banner {
+            position: fixed;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 90;
+            max-width: 92vw;
+            padding: 10px 16px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 700;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(8px);
+            transition: opacity 0.25s ease;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-cockpit-bg text-slate-100 select-none">
+
+    <!-- EN-TÊTE PRINCIPAL + BARRE DE 4 ONGLETS PERMANENTS -->
+    <header class="bg-cockpit-panel border-b border-cockpit-border px-3 pt-2.5 pb-2 sticky top-0 z-50 shadow-lg">
+        <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <!-- Marque & Badge Véhicule -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-red-600 to-rose-800 flex items-center justify-center font-black text-white text-sm shadow">
+                    RC
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-black text-sm sm:text-base tracking-tight text-white">RACECHRONO PRO</span>
+                        <span id="vehicle-header-badge" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                            HARLEY-DAVIDSON
+                        </span>
+                    </div>
+                    <p id="vehicle-spec-line" class="text-[10px] text-slate-400 font-mono-num">
+                        Rupteur 6200 RPM • Vitesse km/h • Android BLE
+                    </p>
+                </div>
+            </div>
+
+            <!-- Sélecteur Véhicule & Statut BLE -->
+            <div class="flex items-center gap-2">
+                <select id="vehicle-select" onchange="onVehicleChange()" aria-label="Sélecteur de véhicule" class="bg-cockpit-card border border-cockpit-border rounded-xl px-2.5 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-red-500">
+                    <option value="harley">Harley-Davidson</option>
+                    <option value="honda">Honda</option>
+                    <option value="mercedes">Mercedes</option>
+                </select>
+
+                <button id="header-ble-pill" onclick="switchTab('obd')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-mono-num font-bold bg-cockpit-card border border-slate-700 text-slate-300 hover:border-cyan-500 transition-all">
+                    BLE: OFF
+                </button>
+            </div>
+        </div>
+
+        <!-- 4 ONGLETS PERMANENTS -->
+        <nav class="max-w-5xl mx-auto mt-2 grid grid-cols-4 gap-1 bg-cockpit-bg p-1 rounded-xl border border-cockpit-border">
+            <button id="tab-btn-obd" onclick="switchTab('obd')" class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold text-slate-400 hover:text-white transition-all">
+                📡 OBD BLE
+            </button>
+            <button id="tab-btn-multiview" onclick="switchTab('multiview')" class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold bg-red-600 text-white shadow transition-all">
+                🎬 ANALYSE PRO
+            </button>
+            <button id="tab-btn-chrono" onclick="switchTab('chrono')" class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold text-slate-400 hover:text-white transition-all">
+                ⏱️ CHRONO LIVE
+            </button>
+            <button id="tab-btn-export" onclick="switchTab('export')" class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold text-slate-400 hover:text-white transition-all">
+                📊 DONNÉES
+            </button>
+        </nav>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- ONGLET 1 : 📡 OBD BLE (VGATE ICAR PRO, 12 PIDS EN KM/H & DTC)        -->
+    <!-- ===================================================================== -->
+    <main id="view-obd" class="hidden flex-1 p-3 sm:p-4 max-w-5xl w-full mx-auto flex flex-col gap-3.5">
+
+        <!-- Bannière diagnostic Web Bluetooth -->
+        <div id="ble-env-banner" class="hidden bg-amber-950/60 border border-amber-500/50 rounded-2xl p-3 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <span id="ble-env-text">Vérification Web Bluetooth...</span>
+            <button onclick="toggleDemoObdLive()" class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-extrabold text-xs">
+                ⚡ Démo OBD Live
+            </button>
+        </div>
+
+        <!-- Carte Connexion Vgate iCar Pro BLE -->
+        <section class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3.5 sm:p-4 flex flex-col gap-3 shadow-lg">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-sm sm:text-base font-black text-white">Vgate iCar Pro BLE / ELM327 GATT</h2>
+                    <p id="ble-device-info" class="text-[11px] text-slate-400 font-mono-num">
+                        Non connecté • Services 0xFFF0 / 0xFFE0 / 0x18F0 / Nordic UART
+                    </p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="ble-hz-badge" class="px-2.5 py-1 rounded-lg bg-cockpit-card border border-cockpit-border text-xs font-mono-num font-extrabold text-cyan-400">
+                        0.0 Hz
+                    </span>
+                    <span id="ble-status-badge" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-300">
+                        DÉCONNECTÉ
+                    </span>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+                <button id="btn-scan-obd" onclick="connectVgateObdBle()" class="flex-1 min-w-[180px] py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow transition-all">
+                    📡 Scanner Vgate iCar Pro BLE
+                </button>
+                <button id="btn-demo-obd" onclick="toggleDemoObdLive()" class="py-2.5 px-3.5 rounded-xl bg-cockpit-card hover:bg-slate-700 text-cyan-300 border border-cyan-500/40 font-bold text-xs transition-all">
+                    ⚡ Démo OBD Live
+                </button>
+                <button onclick="disconnectObdBle()" class="py-2.5 px-3.5 rounded-xl bg-cockpit-card hover:bg-red-950 text-slate-300 hover:text-red-300 border border-cockpit-border font-bold text-xs transition-all">
+                    ✕ Déconnecter
+                </button>
+            </div>
+        </section>
+
+        <!-- Grille des 12 Paramètres OBD-II Temps Réel (Vitesse en km/h) -->
+        <section class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3.5 sm:p-4 shadow-lg">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-xs font-black uppercase tracking-wider text-slate-300">Données OBD-II Temps Réel (Unité : km/h & Métrique)</h3>
+                <span class="text-[11px] font-mono-num text-emerald-400">PIDs 0104–015C</span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">VITESSE OBD (010D)</div>
+                    <div id="obd-val-speed" class="text-xl sm:text-2xl font-mono-num font-black text-cyan-400 mt-0.5">0 <span class="text-xs font-bold text-slate-400">km/h</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">RÉGIME MOTEUR (010C)</div>
+                    <div id="obd-val-rpm" class="text-xl sm:text-2xl font-mono-num font-black text-amber-400 mt-0.5">0 <span class="text-xs font-bold text-slate-400">RPM</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">PAPILLON GAZ (0111)</div>
+                    <div id="obd-val-throttle" class="text-xl sm:text-2xl font-mono-num font-black text-emerald-400 mt-0.5">0 <span class="text-xs font-bold text-slate-400">%</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">CHARGE MOTEUR (0104)</div>
+                    <div id="obd-val-load" class="text-xl sm:text-2xl font-mono-num font-black text-sky-300 mt-0.5">0 <span class="text-xs font-bold text-slate-400">%</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">TEMP. EAU (0105)</div>
+                    <div id="obd-val-coolant" class="text-xl sm:text-2xl font-mono-num font-black text-rose-400 mt-0.5">-- <span class="text-xs font-bold text-slate-400">°C</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">AIR ADMISSION (010F)</div>
+                    <div id="obd-val-intake" class="text-xl sm:text-2xl font-mono-num font-black text-indigo-300 mt-0.5">-- <span class="text-xs font-bold text-slate-400">°C</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">PRESSION MAP (010B)</div>
+                    <div id="obd-val-map" class="text-xl sm:text-2xl font-mono-num font-black text-purple-300 mt-0.5">-- <span class="text-xs font-bold text-slate-400">kPa</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">DÉBIT MAF (0110)</div>
+                    <div id="obd-val-maf" class="text-xl sm:text-2xl font-mono-num font-black text-teal-300 mt-0.5">-- <span class="text-xs font-bold text-slate-400">g/s</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">AVANCE ALLUMAGE (010E)</div>
+                    <div id="obd-val-timing" class="text-xl sm:text-2xl font-mono-num font-black text-lime-300 mt-0.5">-- <span class="text-xs font-bold text-slate-400">°</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">TENSION BATTERIE (ATRV/0142)</div>
+                    <div id="obd-val-voltage" class="text-xl sm:text-2xl font-mono-num font-black text-yellow-300 mt-0.5">--.- <span class="text-xs font-bold text-slate-400">V</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">TEMP. HUILE (015C)</div>
+                    <div id="obd-val-oil" class="text-xl sm:text-2xl font-mono-num font-black text-orange-400 mt-0.5">-- <span class="text-xs font-bold text-slate-400">°C</span></div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-3">
+                    <div class="text-[10px] font-bold text-slate-400">PRESSION CARBURANT (010A)</div>
+                    <div id="obd-val-fuel" class="text-xl sm:text-2xl font-mono-num font-black text-fuchsia-300 mt-0.5">-- <span class="text-xs font-bold text-slate-400">kPa</span></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Codes Défaut DTC (Modes 03 / 04) + Console AT/Hex -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            <section class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-3 shadow-lg">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-xs font-black uppercase tracking-wider text-slate-300">Codes Défaut DTC (Modes 03 / 04)</h3>
+                        <div class="flex gap-1.5">
+                            <button onclick="readObdDtcCodes()" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold">
+                                Lire DTC (03)
+                            </button>
+                            <button onclick="clearObdDtcCodes()" class="px-2.5 py-1 rounded-lg bg-red-700 hover:bg-red-600 text-white text-xs font-extrabold">
+                                Effacer (04)
+                            </button>
+                        </div>
+                    </div>
+                    <div id="dtc-codes-list" class="bg-cockpit-bg border border-cockpit-border rounded-xl p-3 min-h-[96px] text-xs font-mono-num text-slate-300">
+                        Aucun code défaut scanné pour le moment. Cliquez sur "Lire DTC (03)".
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2.5 shadow-lg">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-black uppercase tracking-wider text-slate-300">Console ELM327 AT / Hex</h3>
+                    <button onclick="clearBleConsole()" class="text-[11px] text-slate-400 hover:text-white">Effacer</button>
+                </div>
+                <div id="ble-console-log" class="bg-cockpit-bg border border-cockpit-border rounded-xl p-2.5 h-28 overflow-y-auto text-[11px] font-mono-num text-emerald-300 space-y-1">
+                    <div>[READY] Console OBD BLE initialisée.</div>
+                </div>
+                <form onsubmit="sendManualAtCommand(event)" class="flex gap-2">
+                    <input id="manual-at-input" type="text" placeholder="Commande AT ou PID (ex: ATI, 010C, 010D)..." class="flex-1 bg-cockpit-bg border border-cockpit-border rounded-xl px-3 py-2 text-xs font-mono-num text-white focus:outline-none focus:border-cyan-500">
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-extrabold">
+                        Envoyer
+                    </button>
+                </form>
+            </section>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- ONGLET 2 : 🎬 ANALYSE PRO (ACTIF PAR DÉFAUT — 3 PANNEAUX SYNCHRONISÉS) -->
+    <!-- ===================================================================== -->
+    <main id="view-multiview" class="flex-1 max-w-2xl w-full mx-auto flex flex-col bg-black border-x border-cockpit-border shadow-2xl">
+
+        <!-- Barre d'outils Vidéo GoPro & Lecture Synchronisée -->
+        <div class="bg-cockpit-panel border-b border-cockpit-border px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+                <button id="mv-play-btn" onclick="toggleMultiViewPlay()" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold">
+                    ▶ Lecture
+                </button>
+                <label class="px-3 py-1.5 rounded-lg bg-cockpit-card hover:bg-slate-700 text-cyan-300 border border-cyan-500/40 text-xs font-extrabold cursor-pointer">
+                    📂 GoPro .MP4
+                    <input type="file" id="gopro-mp4-input" accept="video/mp4,video/*" onchange="handleGoProVideoUpload(event)" class="hidden">
+                </label>
+                <button onclick="resetToCockpitDemoView()" class="px-2.5 py-1.5 rounded-lg bg-cockpit-card hover:bg-slate-700 text-slate-200 border border-cockpit-border text-xs font-bold">
+                    🏎️ Cockpit Démo
+                </button>
+            </div>
+            <div class="text-[11px] font-mono-num text-amber-300">
+                Curseur : <span id="mv-time-readout">21.0 s</span> • <span id="mv-speed-readout">170 km/h</span>
+            </div>
+        </div>
+
+        <!-- PANNEAU 1 (HAUT) : VIDÉO GOPRO / COCKPIT + JAUGES ANALOGIQUES KM/H & RPM -->
+        <section class="relative w-full h-56 sm:h-64 bg-[#070b12] overflow-hidden border-b border-slate-800">
+            <video id="gopro-video-player" class="hidden w-full h-full object-cover" playsinline muted preload="auto"></video>
+            <canvas id="mv-top-canvas" width="800" height="420" class="w-full h-full block"></canvas>
+        </section>
+
+        <!-- PANNEAU 2 (MILIEU) : CARTE SATELLITE TOUJOURS VISIBLE + VITESSES EN KM/H -->
+        <section class="relative w-full h-64 sm:h-72 bg-[#0d1812] overflow-hidden border-b border-slate-800">
+            <canvas id="mv-satellite-canvas" width="900" height="420" class="w-full h-full block cursor-pointer"></canvas>
+
+            <!-- Bouton recentrage -->
+            <button onclick="recenterSatelliteCanvas()" title="Recentrer sur la position" class="absolute top-2.5 left-2.5 z-20 w-8 h-8 rounded-full bg-black/75 hover:bg-black text-white text-sm font-bold border border-white/20 shadow">
+                ◎
+            </button>
+
+            <!-- Badges MAX / MIN en km/h -->
+            <div class="absolute bottom-2.5 left-2.5 z-20 flex items-center gap-2 bg-black/80 border border-white/15 rounded-lg px-2.5 py-1 text-[10px] font-mono-num shadow">
+                <span class="text-emerald-300 font-extrabold">SATELLITE • KM/H</span>
+                <span id="sat-max-badge" class="text-sky-300 font-bold">MAX -- km/h</span>
+                <span id="sat-min-badge" class="text-rose-300 font-bold">MIN -- km/h</span>
+            </div>
+
+            <!-- Contrôles étiquettes km/h et vue Sat / Hybride / Tracé -->
+            <div class="absolute top-2.5 right-2.5 z-20 flex items-center gap-1.5">
+                <button id="btn-toggle-kmh-tags" onclick="toggleSatelliteSpeedLabels()" class="px-2.5 py-1.5 rounded-lg bg-black/80 hover:bg-black text-cyan-200 text-[10px] font-mono-num font-extrabold border border-white/20 shadow">
+                    km/h: ON
+                </button>
+                <button id="btn-toggle-sat-mode" onclick="cycleSatelliteViewMode()" class="px-2.5 py-1.5 rounded-lg bg-black/80 hover:bg-black text-emerald-200 text-[10px] font-extrabold border border-white/20 shadow">
+                    Vue: Sat
+                </button>
+            </div>
+        </section>
+
+        <!-- PANNEAU 3 (BAS) : GRAPHIQUE TÉLÉMÉTRIE KM/H + CURSEUR VERTICAL ROUGE -->
+        <section class="relative w-full h-52 sm:h-60 bg-[#05080f] overflow-hidden">
+            <canvas id="mv-chart-canvas" width="900" height="320" class="w-full h-full block touch-none cursor-ew-resize"></canvas>
+            <div class="absolute bottom-1.5 left-3 right-3 flex items-center justify-between text-[10px] font-mono-num text-slate-400 pointer-events-none">
+                <span>Glisser horizontalement pour déplacer le curseur rouge</span>
+                <span id="mv-chart-channel-info" class="text-cyan-300 font-bold">Vitesse (km/h)</span>
+            </div>
+        </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- ONGLET 3 : ⏱️ CHRONO LIVE (SHIFT-LIGHT 12 LEDS, DELTA, GPS & G-FORCE)  -->
+    <!-- ===================================================================== -->
+    <main id="view-chrono" class="hidden flex-1 p-3 sm:p-4 max-w-4xl w-full mx-auto flex flex-col gap-3.5">
+
+        <!-- Barre Shift-Light 12 LEDs -->
+        <section class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3.5 shadow-lg">
+            <div class="flex items-center justify-between mb-2 text-xs font-mono-num">
+                <span class="font-bold text-slate-300">SHIFT-LIGHT RPM</span>
+                <span id="live-rpm-text" class="font-extrabold text-amber-400">0 RPM</span>
+            </div>
+            <div id="shift-light-bar" class="grid grid-cols-12 gap-1.5"></div>
+        </section>
+
+        <!-- Chronomètre principal & Delta -->
+        <section class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-4 flex flex-col items-center gap-3 shadow-lg">
+            <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full bg-red-600/20 border border-red-500/40 text-red-300 text-[11px] font-mono-num font-bold">
+                    TOUR <span id="live-lap-number">1</span>
+                </span>
+                <span id="live-gps-status" class="px-2.5 py-0.5 rounded-full bg-cockpit-card border border-cockpit-border text-slate-300 text-[11px] font-mono-num">
+                    GPS: Attente
+                </span>
+            </div>
+
+            <div id="live-chrono-display" class="text-4xl sm:text-6xl font-mono-num font-black tracking-tight text-white">
+                00:00.00
+            </div>
+
+            <div class="grid grid-cols-3 gap-2.5 w-full max-w-xl text-center">
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-2.5">
+                    <div class="text-[10px] font-bold text-slate-400">MEILLEUR TOUR</div>
+                    <div id="live-best-lap" class="text-sm sm:text-base font-mono-num font-extrabold text-emerald-400 mt-0.5">--:--.--</div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-2.5">
+                    <div class="text-[10px] font-bold text-slate-400">DELTA TEMPS RÉEL</div>
+                    <div id="live-delta-val" class="text-sm sm:text-base font-mono-num font-extrabold text-slate-200 mt-0.5">+0.00s</div>
+                </div>
+                <div class="bg-cockpit-card border border-cockpit-border rounded-xl p-2.5">
+                    <div class="text-[10px] font-bold text-slate-400">VITESSE (KM/H)</div>
+                    <div id="live-speed-kmh" class="text-sm sm:text-base font-mono-num font-extrabold text-cyan-400 mt-0.5">0 km/h</div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-2 w-full max-w-xl pt-1">
+                <button id="btn-toggle-session" onclick="toggleLiveSession()" class="flex-1 min-w-[140px] py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm shadow">
+                    ▶ Démarrer Chrono
+                </button>
+                <button onclick="markNewLap()" class="py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs sm:text-sm shadow">
+                    🏁 Nouveau Tour
+                </button>
+                <button id="btn-toggle-gps" onclick="toggleAndroidGps()" class="py-2.5 px-4 rounded-xl bg-cockpit-card hover:bg-slate-700 text-cyan-300 border border-cyan-500/40 font-bold text-xs sm:text-sm">
+                    📍 GPS Android
+                </button>
+            </div>
+        </section>
+
+        <!-- Radar Forces G & Gaz / Frein -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3.5 flex items-center gap-4 shadow-lg">
+                <canvas id="live-gforce-canvas" width="130" height="130" class="w-28 h-28 shrink-0"></canvas>
+                <div class="space-y-1 text-xs font-mono-num">
+                    <div class="font-sans font-black text-sm text-white">FORCES G</div>
+                    <div id="live-lat-g" class="text-cyan-300">Latérale : 0.00 G</div>
+                    <div id="live-lon-g" class="text-amber-300">Longit. : 0.00 G</div>
+                </div>
+            </div>
+
+            <div class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3.5 flex flex-col justify-center gap-3 shadow-lg">
+                <div>
+                    <div class="flex justify-between text-xs font-mono-num mb-1">
+                        <span class="text-emerald-400 font-bold">GAZ / PAPILLON</span>
+                        <span id="live-throttle-pct" class="text-white font-extrabold">0%</span>
+                    </div>
+                    <div class="w-full h-3 rounded-full bg-cockpit-bg overflow-hidden border border-cockpit-border">
+                        <div id="live-throttle-bar" class="h-full bg-emerald-500 transition-all duration-75" style="width: 0%;"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs font-mono-num mb-1">
+                        <span class="text-rose-400 font-bold">FREINAGE</span>
+                        <span id="live-brake-pct" class="text-white font-extrabold">0%</span>
+                    </div>
+                    <div class="w-full h-3 rounded-full bg-cockpit-bg overflow-hidden border border-cockpit-border">
+                        <div id="live-brake-bar" class="h-full bg-rose-500 transition-all duration-75" style="width: 0%;"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- ONGLET 4 : 📊 DONNÉES (TABLEAU ÉCHANTILLONS, EXPORT CSV/JSON & CAPTURE) -->
+    <!-- ===================================================================== -->
+    <main id="view-export" class="hidden flex-1 p-3 sm:p-4 max-w-5xl w-full mx-auto flex flex-col gap-3.5">
+
+        <section class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+            <div>
+                <h2 class="text-sm sm:text-base font-black text-white">Exports Télémétrie & Capture Écran</h2>
+                <p id="export-summary-text" class="text-xs text-slate-400 font-mono-num">0 échantillons enregistrés • Unité vitesse : km/h</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button onclick="regenerateSampleSession()" class="px-3 py-2 rounded-xl bg-cockpit-card hover:bg-slate-700 text-slate-200 border border-cockpit-border text-xs font-bold">
+                    🔄 Session Démo (km/h)
+                </button>
+                <button onclick="exportTelemetryCsv()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold">
+                    ⬇ Export CSV
+                </button>
+                <button onclick="exportTelemetryJson()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold">
+                    ⬇ Export JSON
+                </button>
+                <button onclick="captureMultiViewSnapshot()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold">
+                    📸 Capture HUD (.PNG)
+                </button>
+            </div>
+        </section>
+
+        <section class="bg-cockpit-panel border border-cockpit-border rounded-2xl p-3.5 sm:p-4 shadow-lg">
+            <h3 class="text-xs font-black uppercase tracking-wider text-slate-300 mb-2.5">Aperçu des Échantillons Télémétriques (km/h & OBD)</h3>
+            <div class="overflow-x-auto max-h-96 border border-cockpit-border rounded-xl">
+                <table class="w-full text-left border-collapse text-xs font-mono-num">
+                    <thead class="bg-cockpit-card text-slate-300 sticky top-0">
+                        <tr>
+                            <th class="p-2">#</th>
+                            <th class="p-2">Temps (s)</th>
+                            <th class="p-2">Vitesse</th>
+                            <th class="p-2">RPM</th>
+                            <th class="p-2">Gaz</th>
+                            <th class="p-2">Eau</th>
+                            <th class="p-2">Lat / Lon</th>
+                        </tr>
+                    </thead>
+                    <tbody id="telemetry-samples-tbody" class="divide-y divide-cockpit-border/60 text-slate-200"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // =====================================================================
+        // CONFIGURATION VÉHICULES & ÉTAT GLOBAL DE L'APPLICATION
+        // =====================================================================
+        const VEHICLE_PROFILES = {
+            harley: {
+                name: 'HARLEY-DAVIDSON',
+                badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+                redline: 6200,
+                maxSpeedKmh: 210,
+                specText: 'Rupteur 6200 RPM • Vitesse km/h • Android BLE'
+            },
+            honda: {
+                name: 'HONDA',
+                badgeClass: 'bg-red-500/20 text-red-300 border-red-500/40',
+                redline: 11500,
+                maxSpeedKmh: 260,
+                specText: 'Rupteur 11500 RPM • Vitesse km/h • Android BLE'
+            },
+            mercedes: {
+                name: 'MERCEDES',
+                badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+                redline: 7000,
+                maxSpeedKmh: 280,
+                specText: 'Rupteur 7000 RPM • Vitesse km/h • Android BLE'
+            }
+        };
+
+        const OBD_BLE_SERVICES = [
+            '0000fff0-0000-1000-8000-00805f9b34fb',
+            '0000ffe0-0000-1000-8000-00805f9b34fb',
+            '000018f0-0000-1000-8000-00805f9b34fb',
+            '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+            '0000180a-0000-1000-8000-00805f9b34fb'
+        ];
+
+        const appState = {
+            activeTab: 'multiview',
+            vehicleKey: 'harley',
+            telemetry: [],
+            cursorIndex: 105,
+            isPlaying: false,
+            playInterval: null,
+            draggingChart: false,
+            satViewMode: 'sat', // 'sat', 'hybrid', 'trace'
+            showSatSpeedLabels: true,
+            satHitPoints: [],
+            // État OBD-II BLE
+            obd: {
+                connected: false,
+                demoActive: false,
+                demoTimer: null,
+                pollTimer: null,
+                device: null,
+                writeChar: null,
+                notifyChar: null,
+                rxBuffer: '',
+                hzCount: 0,
+                hzValue: 0,
+                data: {
+                    speedKmh: 0,
+                    rpm: 0,
+                    throttlePct: 0,
+                    loadPct: 0,
+                    coolantC: null,
+                    intakeC: null,
+                    mapKpa: null,
+                    mafGs: null,
+                    timingDeg: null,
+                    voltageV: null,
+                    oilC: null,
+                    fuelKpa: null
+                }
+            },
+            // État Chrono Live & GPS
+            chrono: {
+                running: false,
+                startTimeMs: 0,
+                elapsedMs: 0,
+                lapNumber: 1,
+                bestLapMs: null,
+                lastLapMs: null,
+                gpsWatchId: null,
+                gpsActive: false,
+                lastLat: null,
+                lastLon: null,
+                lastGpsTimeMs: 0
+            },
+            // Vidéo GoPro .MP4 chargée
+            goproVideo: {
+                loaded: false,
+                durationSec: 42
+            }
+        };
+
+        // =====================================================================
+        // UTILITAIRES UI & NAVIGATION
+        // =====================================================================
+        function showToast(message, tone = 'info') {
+            const existing = document.querySelector('.toast-banner');
+            if (existing) existing.remove();
+
+            const div = document.createElement('div');
+            const toneClasses = {
+                info: 'bg-slate-900/95 text-cyan-200 border border-cyan-500/50',
+                success: 'bg-emerald-950/95 text-emerald-200 border border-emerald-500/50',
+                warning: 'bg-amber-950/95 text-amber-200 border border-amber-500/50',
+                error: 'bg-rose-950/95 text-rose-200 border border-rose-500/50'
+            };
+            div.className = `toast-banner ${toneClasses[tone] || toneClasses.info}`;
+            div.textContent = message;
+            document.body.appendChild(div);
+
+            setTimeout(() => {
+                div.style.opacity = '0';
+                setTimeout(() => div.remove(), 260);
+            }, 2600);
+        }
+
+        function switchTab(tabId) {
+            appState.activeTab = tabId;
+            const views = {
+                obd: document.getElementById('view-obd'),
+                multiview: document.getElementById('view-multiview'),
+                chrono: document.getElementById('view-chrono'),
+                export: document.getElementById('view-export')
+            };
+            const buttons = {
+                obd: document.getElementById('tab-btn-obd'),
+                multiview: document.getElementById('tab-btn-multiview'),
+                chrono: document.getElementById('tab-btn-chrono'),
+                export: document.getElementById('tab-btn-export')
+            };
+
+            Object.keys(views).forEach((key) => {
+                if (views[key]) views[key].classList.toggle('hidden', key !== tabId);
+                if (buttons[key]) {
+                    if (key === tabId) {
+                        buttons[key].className = 'py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold bg-red-600 text-white shadow transition-all';
+                    } else {
+                        buttons[key].className = 'py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold text-slate-400 hover:text-white transition-all';
+                    }
+                }
+            });
+
+            if (tabId === 'multiview') {
+                renderMultiViewAll();
+            } else if (tabId === 'export') {
+                renderSamplesTable();
+            }
+        }
+
+        function onVehicleChange() {
+            const sel = document.getElementById('vehicle-select');
+            appState.vehicleKey = sel ? sel.value : 'harley';
+            const profile = VEHICLE_PROFILES[appState.vehicleKey] || VEHICLE_PROFILES.harley;
+
+            const badge = document.getElementById('vehicle-header-badge');
+            const spec = document.getElementById('vehicle-spec-line');
+            if (badge) {
+                badge.textContent = profile.name;
+                badge.className = `px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase border ${profile.badgeClass}`;
+            }
+            if (spec) {
+                spec.textContent = profile.specText;
+            }
+            buildShiftLightBar();
+            renderMultiViewAll();
+        }
+
+        // =====================================================================
+        // GÉNÉRATION DE DONNÉES TÉLÉMÉTRIQUES EN KM/H
+        // =====================================================================
+        function createTelemetryDataset() {
+            const points = [];
+            const totalSamples = 210; // 42.0 secondes à 0.2s
+            const baseLat = 50.3385;
+            const baseLon = 6.9520;
+
+            for (let i = 0; i < totalSamples; i++) {
+                const tSec = Number((i * 0.2).toFixed(1));
+                const progress = i / (totalSamples - 1);
+
+                // Profil de vitesse en km/h : accélérations, freinage en épingle et relances
+                let speedKmh = 115 + 55 * Math.sin(progress * Math.PI * 2.4);
+                if (i >= 95 && i <= 125) {
+                    const cornerPhase = (i - 110) / 15;
+                    speedKmh = 165 + 14 * Math.cos(cornerPhase * Math.PI);
+                }
+                if (i > 150 && i < 178) {
+                    speedKmh -= 42 * Math.sin(((i - 150) / 28) * Math.PI);
+                }
+                speedKmh = Number(Math.max(72, Math.min(206, speedKmh)).toFixed(1));
+
+                const prevSpeed = i > 0 ? points[i - 1].speedKmh : speedKmh;
+                const accelMs2 = ((speedKmh - prevSpeed) / 3.6) / 0.2;
+                const lonG = Number((accelMs2 / 9.81).toFixed(2));
+                const latG = Number((Math.sin(progress * Math.PI * 5) * 0.85).toFixed(2));
+
+                const throttlePct = lonG >= 0
+                    ? Math.min(100, Math.round(35 + lonG * 130 + (speedKmh > 150 ? 25 : 0)))
+                    : 4;
+                const brakePct = lonG < -0.15
+                    ? Math.min(100, Math.round(Math.abs(lonG) * 140))
+                    : 0;
+
+                const gear = speedKmh < 85 ? 3 : speedKmh < 120 ? 4 : speedKmh < 165 ? 5 : 6;
+                const rpm = Math.round(Math.min(11200, Math.max(2400, (speedKmh / gear) * 185 + throttlePct * 12)));
+
+                // Coordonnées GPS simulées formant un circuit sinueux
+                const angle = progress * Math.PI * 2;
+                const lat = baseLat + Math.sin(angle) * 0.0024 + Math.sin(angle * 2) * 0.0007;
+                const lon = baseLon + (progress - 0.5) * 0.0075 + Math.cos(angle) * 0.0014;
+
+                points.push({
+                    index: i,
+                    tSec,
+                    speedKmh,
+                    rpm,
+                    throttlePct,
+                    brakePct,
+                    gear,
+                    latG,
+                    lonG,
+                    lat,
+                    lon
+                });
+            }
+            return points;
+        }
+
+        function regenerateSampleSession() {
+            appState.telemetry = createTelemetryDataset();
+            appState.cursorIndex = 105; // ~21.0 s
+            renderMultiViewAll();
+            renderSamplesTable();
+            showToast('Nouvelle session télémétrique (km/h) générée', 'success');
+        }
+
+        // =====================================================================
+        // ONGLET 1 : OBD-II BLE (VGATE ICAR PRO, 12 PIDS, DTC & CONSOLE)
+        // =====================================================================
+        function checkBleEnvironment() {
+            const banner = document.getElementById('ble-env-banner');
+            const textEl = document.getElementById('ble-env-text');
+            if (!banner || !textEl) return;
+
+            const hasBt = typeof navigator !== 'undefined' && !!navigator.bluetooth;
+            if (!window.isSecureContext) {
+                banner.classList.remove('hidden');
+                textEl.textContent = 'Web Bluetooth nécessite HTTPS ou localhost. Utilisez "Démo OBD Live" ou ouvrez via HTTPS.';
+            } else if (!hasBt) {
+                banner.classList.remove('hidden');
+                textEl.textContent = 'Web Bluetooth indisponible sur ce navigateur (utilisez Chrome Android ou "Démo OBD Live").';
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function logBleConsole(line) {
+            const logBox = document.getElementById('ble-console-log');
+            if (!logBox) return;
+            const div = document.createElement('div');
+            div.textContent = line;
+            logBox.appendChild(div);
+            while (logBox.children.length > 60) {
+                logBox.removeChild(logBox.firstChild);
+            }
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function clearBleConsole() {
+            const logBox = document.getElementById('ble-console-log');
+            if (logBox) logBox.innerHTML = '<div>[CLEAR] Console effacée.</div>';
+        }
+
+        function updateBleHeaderStatus() {
+            const pill = document.getElementById('header-ble-pill');
+            const statusBadge = document.getElementById('ble-status-badge');
+            const hzBadge = document.getElementById('ble-hz-badge');
+
+            if (appState.obd.connected) {
+                if (pill) {
+                    pill.textContent = 'BLE: LIVE';
+                    pill.className = 'px-2.5 py-1.5 rounded-xl text-[11px] font-mono-num font-bold bg-emerald-950 border border-emerald-500 text-emerald-300';
+                }
+                if (statusBadge) {
+                    statusBadge.textContent = 'CONNECTÉ BLE';
+                    statusBadge.className = 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-extrabold';
+                }
+            } else if (appState.obd.demoActive) {
+                if (pill) {
+                    pill.textContent = 'OBD: DÉMO';
+                    pill.className = 'px-2.5 py-1.5 rounded-xl text-[11px] font-mono-num font-bold bg-cyan-950 border border-cyan-500 text-cyan-300';
+                }
+                if (statusBadge) {
+                    statusBadge.textContent = 'DÉMO ACTIF';
+                    statusBadge.className = 'px-2.5 py-1 rounded-lg bg-cyan-600 text-white text-xs font-extrabold';
+                }
+            } else {
+                if (pill) {
+                    pill.textContent = 'BLE: OFF';
+                    pill.className = 'px-2.5 py-1.5 rounded-xl text-[11px] font-mono-num font-bold bg-cockpit-card border border-slate-700 text-slate-300';
+                }
+                if (statusBadge) {
+                    statusBadge.textContent = 'DÉCONNECTÉ';
+                    statusBadge.className = 'px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold';
+                }
+            }
+
+            if (hzBadge) {
+                hzBadge.textContent = `${appState.obd.hzValue.toFixed(1)} Hz`;
+            }
+        }
+
+        function updateAllObdDisplays() {
+            const d = appState.obd.data;
+            const setHtml = (id, html) => {
+                const el = document.getElementById(id);
+                if (el) el.innerHTML = html;
+            };
+
+            setHtml('obd-val-speed', `${Math.round(d.speedKmh)} <span class="text-xs font-bold text-slate-400">km/h</span>`);
+            setHtml('obd-val-rpm', `${Math.round(d.rpm)} <span class="text-xs font-bold text-slate-400">RPM</span>`);
+            setHtml('obd-val-throttle', `${Math.round(d.throttlePct)} <span class="text-xs font-bold text-slate-400">%</span>`);
+            setHtml('obd-val-load', `${Math.round(d.loadPct)} <span class="text-xs font-bold text-slate-400">%</span>`);
+            setHtml('obd-val-coolant', `${d.coolantC !== null ? Math.round(d.coolantC) : '--'} <span class="text-xs font-bold text-slate-400">°C</span>`);
+            setHtml('obd-val-intake', `${d.intakeC !== null ? Math.round(d.intakeC) : '--'} <span class="text-xs font-bold text-slate-400">°C</span>`);
+            setHtml('obd-val-map', `${d.mapKpa !== null ? Math.round(d.mapKpa) : '--'} <span class="text-xs font-bold text-slate-400">kPa</span>`);
+            setHtml('obd-val-maf', `${d.mafGs !== null ? Number(d.mafGs).toFixed(1) : '--'} <span class="text-xs font-bold text-slate-400">g/s</span>`);
+            setHtml('obd-val-timing', `${d.timingDeg !== null ? Number(d.timingDeg).toFixed(1) : '--'} <span class="text-xs font-bold text-slate-400">°</span>`);
+            setHtml('obd-val-voltage', `${d.voltageV !== null ? Number(d.voltageV).toFixed(1) : '--.-'} <span class="text-xs font-bold text-slate-400">V</span>`);
+            setHtml('obd-val-oil', `${d.oilC !== null ? Math.round(d.oilC) : '--'} <span class="text-xs font-bold text-slate-400">°C</span>`);
+            setHtml('obd-val-fuel', `${d.fuelKpa !== null ? Math.round(d.fuelKpa) : '--'} <span class="text-xs font-bold text-slate-400">kPa</span>`);
+
+            updateBleHeaderStatus();
+            syncLiveChronoFromObd();
+        }
+
+        async function connectVgateObdBle() {
+            if (!navigator.bluetooth || !window.isSecureContext) {
+                showToast('Web Bluetooth indisponible ici : activez "Démo OBD Live" ou utilisez Chrome en HTTPS.', 'warning');
+                return;
+            }
+            if (appState.obd.demoActive) {
+                stopDemoObdLive();
+            }
+
+            try {
+                logBleConsole('[SCAN] Recherche Vgate iCar Pro BLE...');
+                const device = await navigator.bluetooth.requestDevice({
+                    acceptAllDevices: true,
+                    optionalServices: OBD_BLE_SERVICES
+                });
+
+                appState.obd.device = device;
+                const infoEl = document.getElementById('ble-device-info');
+                if (infoEl) infoEl.textContent = `Appareil : ${device.name || 'OBD-II BLE'} (${device.id})`;
+
+                device.addEventListener('gattserverdisconnected', () => {
+                    appState.obd.connected = false;
+                    appState.obd.hzValue = 0;
+                    stopObdPolling();
+                    updateBleHeaderStatus();
+                    logBleConsole('[BLE] Déconnecté.');
+                });
+
+                const server = await device.gatt.connect();
+                const services = await server.getPrimaryServices();
+
+                let txChar = null;
+                let rxChar = null;
+
+                for (const svc of services) {
+                    const chars = await svc.getCharacteristics();
+                    for (const ch of chars) {
+                        if ((ch.properties.write || ch.properties.writeWithoutResponse) && !txChar) {
+                            txChar = ch;
+                        }
+                        if ((ch.properties.notify || ch.properties.indicate) && !rxChar) {
+                            rxChar = ch;
+                        }
+                    }
+                    if (txChar && rxChar) break;
+                }
+
+                if (!txChar || !rxChar) {
+                    throw new Error('Caractéristiques TX/RX introuvables sur ce périphérique BLE.');
+                }
+
+                appState.obd.writeChar = txChar;
+                appState.obd.notifyChar = rxChar;
+                await rxChar.startNotifications();
+                rxChar.addEventListener('characteristicvaluechanged', onObdNotifyEvent);
+
+                appState.obd.connected = true;
+                updateBleHeaderStatus();
+                logBleConsole('[BLE] Connecté. Initialisation AT...');
+
+                const initCmds = ['ATZ', 'ATE0', 'ATL0', 'ATS0', 'ATSP0'];
+                for (const cmd of initCmds) {
+                    await sendObdRawCommand(cmd);
+                    await new Promise((r) => setTimeout(r, 160));
+                }
+
+                startObdPolling();
+                showToast('Vgate iCar Pro BLE connecté !', 'success');
+            } catch (err) {
+                logBleConsole(`[ERR] ${err.message || err}`);
+                if (err.name !== 'NotFoundError') {
+                    showToast(`Erreur BLE : ${err.message}`, 'error');
+                }
+            }
+        }
+
+        function disconnectObdBle() {
+            stopObdPolling();
+            stopDemoObdLive();
+            if (appState.obd.device && appState.obd.device.gatt && appState.obd.device.gatt.connected) {
+                appState.obd.device.gatt.disconnect();
+            }
+            appState.obd.connected = false;
+            appState.obd.hzValue = 0;
+            updateBleHeaderStatus();
+            showToast('OBD BLE déconnecté', 'info');
+        }
+
+        async function sendObdRawCommand(cmd) {
+            const cleanCmd = cmd.trim().toUpperCase();
+            if (!cleanCmd) return;
+            logBleConsole(`TX > ${cleanCmd}`);
+
+            if (!appState.obd.connected || !appState.obd.writeChar) {
+                return;
+            }
+            const bytes = new TextEncoder().encode(cleanCmd + '\r');
+            if (appState.obd.writeChar.properties.writeWithoutResponse) {
+                await appState.obd.writeChar.writeValueWithoutResponse(bytes);
+            } else {
+                await appState.obd.writeChar.writeValue(bytes);
+            }
+        }
+
+        function sendManualAtCommand(ev) {
+            ev.preventDefault();
+            const input = document.getElementById('manual-at-input');
+            if (!input || !input.value.trim()) return;
+            sendObdRawCommand(input.value);
+            input.value = '';
+        }
+
+        function onObdNotifyEvent(event) {
+            const chunk = new TextDecoder().decode(event.target.value);
+            appState.obd.rxBuffer += chunk;
+            appState.obd.hzCount += 1;
+
+            const parts = appState.obd.rxBuffer.split(/[\r>]+/);
+            appState.obd.rxBuffer = parts.pop() || '';
+
+            for (const rawLine of parts) {
+                const line = rawLine.trim();
+                if (!line) continue;
+                logBleConsole(`RX < ${line}`);
+                parseObdPidResponse(line);
+            }
+        }
+
+        function parseObdPidResponse(line) {
+            const clean = line.replace(/\s+/g, '').toUpperCase();
+
+            // Tension batterie ATRV (ex: 13.8V)
+            const voltMatch = clean.match(/(\d+\.\d+)V?/);
+            if (voltMatch && !clean.startsWith('41')) {
+                const v = parseFloat(voltMatch[1]);
+                if (v > 5 && v < 20) {
+                    appState.obd.data.voltageV = v;
+                }
+            }
+
+            // Réponses mode 01 -> 41 <PID> <A> [B]
+            const idx = clean.indexOf('41');
+            if (idx === -1 || clean.length < idx + 6) return;
+
+            const pid = clean.slice(idx + 2, idx + 4);
+            const a = parseInt(clean.slice(idx + 4, idx + 6), 16);
+            const b = clean.length >= idx + 8 ? parseInt(clean.slice(idx + 6, idx + 8), 16) : 0;
+            if (Number.isNaN(a)) return;
+
+            const d = appState.obd.data;
+            switch (pid) {
+                case '04': d.loadPct = (a * 100) / 255; break;
+                case '05': d.coolantC = a - 40; break;
+                case '0A': d.fuelKpa = a * 3; break;
+                case '0B': d.mapKpa = a; break;
+                case '0C': if (!Number.isNaN(b)) d.rpm = ((a * 256) + b) / 4; break;
+                case '0D': d.speedKmh = a; break; // km/h natif
+                case '0E': d.timingDeg = (a / 2) - 64; break;
+                case '0F': d.intakeC = a - 40; break;
+                case '10': if (!Number.isNaN(b)) d.mafGs = ((a * 256) + b) / 100; break;
+                case '11': d.throttlePct = (a * 100) / 255; break;
+                case '42': if (!Number.isNaN(b)) d.voltageV = ((a * 256) + b) / 1000; break;
+                case '5C': d.oilC = a - 40; break;
+                default: break;
+            }
+            updateAllObdDisplays();
+        }
+
+        function startObdPolling() {
+            stopObdPolling();
+            const pidQueue = ['010C', '010D', '0111', '0104', '0105', '010F', '010B', '0110', '010E', 'ATRV', '015C', '010A'];
+            let step = 0;
+
+            appState.obd.pollTimer = setInterval(() => {
+                if (!appState.obd.connected) return;
+                const cmd = pidQueue[step % pidQueue.length];
+                step += 1;
+                sendObdRawCommand(cmd).catch(() => {});
+            }, 140);
+        }
+
+        function stopObdPolling() {
+            if (appState.obd.pollTimer) {
+                clearInterval(appState.obd.pollTimer);
+                appState.obd.pollTimer = null;
+            }
+        }
+
+        function toggleDemoObdLive() {
+            if (appState.obd.demoActive) {
+                stopDemoObdLive();
+                showToast('Démo OBD Live arrêtée', 'info');
+            } else {
+                startDemoObdLive();
+                showToast('Démo OBD Live activée (toutes données en km/h)', 'success');
+            }
+        }
+
+        function startDemoObdLive() {
+            stopDemoObdLive();
+            appState.obd.demoActive = true;
+            let t = 0;
+            appState.obd.demoTimer = setInterval(() => {
+                t += 0.15;
+                const wave = Math.sin(t);
+                const pulse = Math.abs(Math.cos(t * 0.7));
+                appState.obd.hzValue = 10.0;
+                appState.obd.data = {
+                    speedKmh: Math.round(110 + wave * 58 + pulse * 18),
+                    rpm: Math.round(4200 + pulse * 4800),
+                    throttlePct: Math.round(25 + pulse * 72),
+                    loadPct: Math.round(32 + pulse * 58),
+                    coolantC: Math.round(88 + Math.sin(t * 0.2) * 3),
+                    intakeC: Math.round(31 + Math.cos(t * 0.25) * 4),
+                    mapKpa: Math.round(65 + pulse * 95),
+                    mafGs: Number((18 + pulse * 64).toFixed(1)),
+                    timingDeg: Number((14 + wave * 7).toFixed(1)),
+                    voltageV: Number((13.9 + Math.sin(t * 0.4) * 0.3).toFixed(1)),
+                    oilC: Math.round(96 + Math.sin(t * 0.15) * 4),
+                    fuelKpa: Math.round(310 + pulse * 45)
+                };
+                updateAllObdDisplays();
+            }, 150);
+            updateBleHeaderStatus();
+        }
+
+        function stopDemoObdLive() {
+            appState.obd.demoActive = false;
+            if (appState.obd.demoTimer) {
+                clearInterval(appState.obd.demoTimer);
+                appState.obd.demoTimer = null;
+            }
+            appState.obd.hzValue = 0;
+            updateBleHeaderStatus();
+        }
+
+        function readObdDtcCodes() {
+            const box = document.getElementById('dtc-codes-list');
+            sendObdRawCommand('03');
+            if (box) {
+                if (appState.obd.connected) {
+                    box.textContent = 'Requête Mode 03 envoyée au calculateur... Vérifiez la console RX < pour les trames 43 xx xx.';
+                } else {
+                    box.innerHTML = '<span class="text-emerald-400 font-bold">Mode 03 (Démo / Aucun défaut critique) :</span><br>• P0000 — Aucun code défaut enregistré dans le calculateur.';
+                }
+            }
+            showToast('Lecture DTC (Mode 03) lancée', 'info');
+        }
+
+        function clearObdDtcCodes() {
+            const box = document.getElementById('dtc-codes-list');
+            sendObdRawCommand('04');
+            if (box) {
+                box.innerHTML = '<span class="text-amber-300 font-bold">Mode 04 :</span> Demande d’effacement des codes défaut envoyée (44).';
+            }
+            showToast('Commande effacement DTC (Mode 04) envoyée', 'warning');
+        }
+
+        // Mise à jour périodique de la fréquence Hz réelle BLE
+        setInterval(() => {
+            if (appState.obd.connected) {
+                appState.obd.hzValue = Number((appState.obd.hzCount / 1.0).toFixed(1));
+                appState.obd.hzCount = 0;
+                updateBleHeaderStatus();
+            }
+        }, 1000);
+
+        // =====================================================================
+        // ONGLET 2 : ANALYSE PRO (VIDÉO/COCKPIT + CARTE SATELLITE + GRAPHIQUE)
+        // =====================================================================
+        function handleGoProVideoUpload(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const vid = document.getElementById('gopro-video-player');
+            if (!vid) return;
+
+            const url = URL.createObjectURL(file);
+            vid.src = url;
+            vid.onloadedmetadata = () => {
+                appState.goproVideo.loaded = true;
+                appState.goproVideo.durationSec = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 42;
+                vid.classList.remove('hidden');
+                showToast(`Vidéo GoPro chargée : ${file.name}`, 'success');
+                renderMultiViewAll();
+            };
+        }
+
+        function resetToCockpitDemoView() {
+            appState.goproVideo.loaded = false;
+            const vid = document.getElementById('gopro-video-player');
+            if (vid) {
+                vid.pause();
+                vid.classList.add('hidden');
+            }
+            renderMultiViewAll();
+            showToast('Vue Cockpit embarquée active', 'info');
+        }
+
+        function toggleMultiViewPlay() {
+            const btn = document.getElementById('mv-play-btn');
+            const vid = document.getElementById('gopro-video-player');
+
+            if (appState.isPlaying) {
+                appState.isPlaying = false;
+                if (appState.playInterval) {
+                    clearInterval(appState.playInterval);
+                    appState.playInterval = null;
+                }
+                if (appState.goproVideo.loaded && vid) vid.pause();
+                if (btn) btn.textContent = '▶ Lecture';
+            } else {
+                appState.isPlaying = true;
+                if (btn) btn.textContent = '⏸ Pause';
+                if (appState.goproVideo.loaded && vid) {
+                    vid.play().catch(() => {});
+                }
+                appState.playInterval = setInterval(() => {
+                    if (!appState.telemetry.length) return;
+                    appState.cursorIndex = (appState.cursorIndex + 1) % appState.telemetry.length;
+                    if (appState.goproVideo.loaded && vid && Number.isFinite(vid.duration) && vid.duration > 0) {
+                        const pt = appState.telemetry[appState.cursorIndex];
+                        const ratio = pt.tSec / 42.0;
+                        vid.currentTime = Math.min(vid.duration - 0.1, Math.max(0, ratio * vid.duration));
+                    }
+                    renderMultiViewAll();
+                }, 120);
+            }
+        }
+
+        function getSpeedColor(speedKmh, minSpd, maxSpd) {
+            const span = Math.max(1, maxSpd - minSpd);
+            const ratio = Math.max(0, Math.min(1, (speedKmh - minSpd) / span));
+            if (ratio < 0.35) return '#22c55e';
+            if (ratio < 0.68) return '#eab308';
+            if (ratio < 0.88) return '#f97316';
+            return '#ef4444';
+        }
+
+        function computeSpeedExtremes() {
+            if (!appState.telemetry.length) return { minSpd: 70, maxSpd: 210, minPt: null, maxPt: null };
+            let minSpd = Infinity;
+            let maxSpd = -Infinity;
+            let minPt = appState.telemetry[0];
+            let maxPt = appState.telemetry[0];
+
+            for (const pt of appState.telemetry) {
+                if (pt.speedKmh < minSpd) {
+                    minSpd = pt.speedKmh;
+                    minPt = pt;
+                }
+                if (pt.speedKmh > maxSpd) {
+                    maxSpd = pt.speedKmh;
+                    maxPt = pt;
+                }
+            }
+            return { minSpd, maxSpd, minPt, maxPt };
+        }
+
+        // Rendu Panneau 1 : Caméra GoPro / Cockpit + Jauges Analogiques km/h & RPM
+        function renderTopCockpitCanvas() {
+            const canvas = document.getElementById('mv-top-canvas');
+            if (!canvas || !appState.telemetry.length) return;
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width;
+            const H = canvas.height;
+            const pt = appState.telemetry[appState.cursorIndex] || appState.telemetry[0];
+            const profile = VEHICLE_PROFILES[appState.vehicleKey] || VEHICLE_PROFILES.harley;
+
+            const timeReadout = document.getElementById('mv-time-readout');
+            const speedReadout = document.getElementById('mv-speed-readout');
+            if (timeReadout) timeReadout.textContent = `${pt.tSec.toFixed(1)} s`;
+            if (speedReadout) speedReadout.textContent = `${Math.round(pt.speedKmh)} km/h`;
+
+            // Fond : vidéo GoPro si chargée, sinon cockpit circuit en perspective
+            const vid = document.getElementById('gopro-video-player');
+            if (appState.goproVideo.loaded && vid && vid.readyState >= 2) {
+                ctx.drawImage(vid, 0, 0, W, H);
+            } else {
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, H * 0.55);
+                skyGrad.addColorStop(0, '#0f172a');
+                skyGrad.addColorStop(1, '#1e293b');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, W, H);
+
+                // Forêt latérale & piste asphalte
+                ctx.fillStyle = '#14291b';
+                ctx.fillRect(0, H * 0.42, W, H * 0.58);
+
+                const curveOffset = Math.sin(pt.index * 0.08) * 70;
+                ctx.fillStyle = '#1f2430';
+                ctx.beginPath();
+                ctx.moveTo(W * 0.42, H * 0.44);
+                ctx.lineTo(W * 0.58, H * 0.44);
+                ctx.lineTo(W * 0.88 + curveOffset, H);
+                ctx.lineTo(W * 0.12 + curveOffset, H);
+                ctx.closePath();
+                ctx.fill();
+
+                // Ligne centrale pointillée
+                ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+                ctx.lineWidth = 3;
+                ctx.setLineDash([16, 14]);
+                ctx.lineDashOffset = -(pt.index * 18);
+                ctx.beginPath();
+                ctx.moveTo(W * 0.5, H * 0.45);
+                ctx.lineTo(W * 0.5 + curveOffset * 0.65, H);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // En-tête supérieur : Mini-tracé blanc, Temps tours & Badge véhicule
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+            ctx.fillRect(0, 0, W, 56);
+
+            // Mini tracé en haut à gauche
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            appState.telemetry.forEach((p, idx) => {
+                const mx = 26 + ((p.lon - 6.948) / 0.008) * 58;
+                const my = 44 - ((p.lat - 50.3355) / 0.006) * 32;
+                if (idx === 0) ctx.moveTo(mx, my);
+                else ctx.lineTo(mx, my);
+            });
+            ctx.stroke();
+
+            const curMx = 26 + ((pt.lon - 6.948) / 0.008) * 58;
+            const curMy = 44 - ((pt.lat - 50.3355) / 0.006) * 32;
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(curMx, curMy, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Chronos Best / Previous / Current
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = '700 12px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Best           Previous        Current', W * 0.5, 18);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '800 17px JetBrains Mono, monospace';
+            ctx.fillText(`38.4         39.1          ${pt.tSec.toFixed(1)}`, W * 0.5, 41);
+
+            // Badge constructeur en haut à droite
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.fillRect(W - 155, 12, 140, 28);
+            ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+            ctx.strokeRect(W - 155, 12, 140, 28);
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = '800 11px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(profile.name, W - 85, 30);
+
+            // Jauges inférieures : Radar G, Compteur analogique km/h, Compte-tours RPM, Gaz %
+            const gaugeY = H - 72;
+
+            // Radar Forces G
+            const gx = 95;
+            ctx.fillStyle = 'rgba(10, 15, 25, 0.78)';
+            ctx.beginPath();
+            ctx.arc(gx, gaugeY, 44, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(gx - 38, gaugeY);
+            ctx.lineTo(gx + 38, gaugeY);
+            ctx.moveTo(gx, gaugeY - 38);
+            ctx.lineTo(gx, gaugeY + 38);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(gx + pt.latG * 22, gaugeY - pt.lonG * 22, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Jauge analogique Vitesse en km/h
+            const sx = W * 0.36;
+            drawAnalogDial(ctx, sx, gaugeY, 56, pt.speedKmh, 0, profile.maxSpeedKmh, 'km/h', `${Math.round(pt.speedKmh)}`, '#38bdf8');
+
+            // Jauge analogique RPM
+            const rx = W * 0.58;
+            drawAnalogDial(ctx, rx, gaugeY, 56, pt.rpm, 0, profile.redline, 'rpm', `${Math.round(pt.rpm)}`, '#f87171');
+
+            // Jauge circulaire Gaz %
+            const tx = W * 0.78;
+            ctx.fillStyle = 'rgba(10, 15, 25, 0.82)';
+            ctx.beginPath();
+            ctx.arc(tx, gaugeY, 42, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+            ctx.lineWidth = 6;
+            ctx.stroke();
+
+            const tAngle = (pt.throttlePct / 100) * Math.PI * 2;
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.arc(tx, gaugeY, 42, -Math.PI / 2, -Math.PI / 2 + tAngle);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '800 15px JetBrains Mono, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${pt.throttlePct}`, tx, gaugeY + 3);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.font = '700 10px Inter, sans-serif';
+            ctx.fillText('Throttle', tx, gaugeY + 18);
+        }
+
+        function drawAnalogDial(ctx, cx, cy, r, value, minVal, maxVal, unitLabel, centerText, accentColor) {
+            ctx.fillStyle = 'rgba(10, 15, 25, 0.85)';
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const startAng = Math.PI * 0.75;
+            const endAng = Math.PI * 2.25;
+            const ratio = Math.max(0, Math.min(1, (value - minVal) / Math.max(1, maxVal - minVal)));
+            const needleAng = startAng + ratio * (endAng - startAng);
+
+            // Graduations
+            for (let t = 0; t <= 8; t++) {
+                const a = startAng + (t / 8) * (endAng - startAng);
+                const x1 = cx + Math.cos(a) * (r - 10);
+                const y1 = cy + Math.sin(a) * (r - 10);
+                const x2 = cx + Math.cos(a) * (r - 3);
+                const y2 = cy + Math.sin(a) * (r - 3);
+                ctx.strokeStyle = t >= 6 ? '#ef4444' : '#e2e8f0';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.stroke();
+            }
+
+            // Aiguille
+            ctx.strokeStyle = accentColor;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(needleAng) * (r - 12), cy + Math.sin(needleAng) * (r - 12));
+            ctx.stroke();
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '700 10px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(unitLabel, cx, cy - 12);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '800 14px JetBrains Mono, monospace';
+            ctx.fillText(centerText, cx, cy + 24);
+        }
+
+        // Rendu Panneau 2 : Carte Satellite Toujours Visible + Vitesses en km/h
+        function renderSatelliteCanvas() {
+            const canvas = document.getElementById('mv-satellite-canvas');
+            if (!canvas || !appState.telemetry.length) return;
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width;
+            const H = canvas.height;
+            const extremes = computeSpeedExtremes();
+            const isTraceMode = appState.satViewMode === 'trace';
+            const isHybridMode = appState.satViewMode === 'hybrid';
+            appState.satHitPoints = [];
+
+            const maxBadge = document.getElementById('sat-max-badge');
+            const minBadge = document.getElementById('sat-min-badge');
+            if (maxBadge) maxBadge.textContent = `MAX ${Math.round(extremes.maxSpd)} km/h`;
+            if (minBadge) minBadge.textContent = `MIN ${Math.round(extremes.minSpd)} km/h`;
+
+            // 1. Fond terrain satellite photoréaliste (forêt, clairières, relief, voies)
+            if (!isTraceMode) {
+                const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+                bgGrad.addColorStop(0, '#122417');
+                bgGrad.addColorStop(0.5, '#193020');
+                bgGrad.addColorStop(1, '#0d1a11');
+                ctx.fillStyle = bgGrad;
+                ctx.fillRect(0, 0, W, H);
+
+                const terrainPatches = [
+                    { x: 0.15, y: 0.28, rx: 140, ry: 75, c: 'rgba(21, 49, 28, 0.72)' },
+                    { x: 0.42, y: 0.72, rx: 175, ry: 85, c: 'rgba(16, 39, 22, 0.78)' },
+                    { x: 0.72, y: 0.25, rx: 155, ry: 70, c: 'rgba(26, 56, 33, 0.68)' },
+                    { x: 0.85, y: 0.68, rx: 130, ry: 85, c: 'rgba(18, 42, 24, 0.75)' },
+                    { x: 0.52, y: 0.48, rx: 185, ry: 65, c: 'rgba(56, 82, 44, 0.34)' }
+                ];
+                terrainPatches.forEach((p) => {
+                    ctx.fillStyle = p.c;
+                    ctx.beginPath();
+                    ctx.ellipse(W * p.x, H * p.y, p.rx, p.ry, -0.15, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                // Grille cartographique
+                ctx.strokeStyle = isHybridMode ? 'rgba(148, 163, 184, 0.18)' : 'rgba(255, 255, 255, 0.05)';
+                ctx.lineWidth = 1;
+                for (let x = 48; x < W; x += 64) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, H);
+                    ctx.stroke();
+                }
+                for (let y = 40; y < H; y += 56) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(W, y);
+                    ctx.stroke();
+                }
+            } else {
+                ctx.fillStyle = '#060a12';
+                ctx.fillRect(0, 0, W, H);
+            }
+
+            // Calcul des bornes GPS
+            let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+            for (const p of appState.telemetry) {
+                if (p.lat < minLat) minLat = p.lat;
+                if (p.lat > maxLat) maxLat = p.lat;
+                if (p.lon < minLon) minLon = p.lon;
+                if (p.lon > maxLon) maxLon = p.lon;
+            }
+            const spanLat = Math.max(0.0001, maxLat - minLat);
+            const spanLon = Math.max(0.0001, maxLon - minLon);
+            const padX = 88;
+            const padY = 58;
+
+            const toCanvasXY = (p) => ({
+                x: padX + ((p.lon - minLon) / spanLon) * (W - padX * 2),
+                y: H - padY - ((p.lat - minLat) / spanLat) * (H - padY * 2)
+            });
+
+            // 2. Ruban asphalte sous la trace
+            if (!isTraceMode) {
+                ctx.strokeStyle = 'rgba(26, 30, 38, 0.9)';
+                ctx.lineWidth = 14;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                appState.telemetry.forEach((p, i) => {
+                    const xy = toCanvasXY(p);
+                    if (i === 0) ctx.moveTo(xy.x, xy.y);
+                    else ctx.lineTo(xy.x, xy.y);
+                });
+                ctx.stroke();
+            }
+
+            // 3. Trajectoire continue colorée selon la vitesse en km/h
+            for (let i = 1; i < appState.telemetry.length; i++) {
+                const a = toCanvasXY(appState.telemetry[i - 1]);
+                const b = toCanvasXY(appState.telemetry[i]);
+                const spd = appState.telemetry[i].speedKmh;
+
+                ctx.strokeStyle = '#05070c';
+                ctx.lineWidth = 9;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(b.x, b.y);
+                ctx.stroke();
+
+                ctx.strokeStyle = getSpeedColor(spd, extremes.minSpd, extremes.maxSpd);
+                ctx.lineWidth = 5.5;
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(b.x, b.y);
+                ctx.stroke();
+            }
+
+            // 4. Points cliquables & étiquettes de vitesse en km/h le long du parcours
+            const step = Math.max(1, Math.floor(appState.telemetry.length / 12));
+            for (let i = 0; i < appState.telemetry.length; i += step) {
+                const pt = appState.telemetry[i];
+                const xy = toCanvasXY(pt);
+                const col = getSpeedColor(pt.speedKmh, extremes.minSpd, extremes.maxSpd);
+                appState.satHitPoints.push({ x: xy.x, y: xy.y, index: i });
+
+                ctx.fillStyle = col;
+                ctx.beginPath();
+                ctx.arc(xy.x, xy.y, 5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                if (appState.showSatSpeedLabels) {
+                    const txt = `${Math.round(pt.speedKmh)} km/h`;
+                    ctx.font = '800 10px JetBrains Mono, monospace';
+                    const tw = ctx.measureText(txt).width + 10;
+                    const bx = Math.max(8, Math.min(W - tw - 8, xy.x - tw / 2));
+                    const by = Math.max(36, Math.min(H - 36, xy.y - 23));
+
+                    ctx.fillStyle = 'rgba(7, 11, 18, 0.9)';
+                    ctx.fillRect(bx, by, tw, 16);
+                    ctx.strokeStyle = col;
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(bx, by, tw, 16);
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(txt, bx + tw / 2, by + 8.5);
+                }
+            }
+
+            // 5. Badges clés MAX & MIN en km/h
+            if (extremes.maxPt) {
+                const maxXY = toCanvasXY(extremes.maxPt);
+                const label = `MAX ${Math.round(extremes.maxPt.speedKmh)} km/h`;
+                ctx.font = '800 11px Inter, sans-serif';
+                const w = ctx.measureText(label).width + 12;
+                const x = Math.max(10, Math.min(W - w - 10, maxXY.x - w / 2));
+                const y = Math.max(34, maxXY.y - 42);
+                ctx.fillStyle = '#0284c7';
+                ctx.fillRect(x, y, w, 18);
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(label, x + w / 2, y + 9.5);
+            }
+
+            if (extremes.minPt) {
+                const minXY = toCanvasXY(extremes.minPt);
+                const label = `MIN ${Math.round(extremes.minPt.speedKmh)} km/h`;
+                ctx.font = '800 11px Inter, sans-serif';
+                const w = ctx.measureText(label).width + 12;
+                const x = Math.max(10, Math.min(W - w - 10, minXY.x - w / 2));
+                const y = Math.min(H - 42, minXY.y + 24);
+                ctx.fillStyle = '#b91c1c';
+                ctx.fillRect(x, y, w, 18);
+                ctx.fillStyle = '#ffffff';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(label, x + w / 2, y + 9.5);
+            }
+
+            // 6. Flèche orange de position actuelle synchronisée avec le curseur
+            const idx = Math.max(0, Math.min(appState.telemetry.length - 1, appState.cursorIndex));
+            const curPt = appState.telemetry[idx];
+            const prevPt = appState.telemetry[Math.max(0, idx - 1)];
+            const curXY = toCanvasXY(curPt);
+            const prevXY = toCanvasXY(prevPt);
+            const angle = Math.atan2(curXY.y - prevXY.y, curXY.x - prevXY.x) + Math.PI / 2;
+
+            ctx.save();
+            ctx.translate(curXY.x, curXY.y);
+            ctx.rotate(angle);
+            ctx.fillStyle = '#f97316';
+            ctx.strokeStyle = '#090d16';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, -12);
+            ctx.lineTo(9, 10);
+            ctx.lineTo(0, 5);
+            ctx.lineTo(-9, 10);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function toggleSatelliteSpeedLabels() {
+            appState.showSatSpeedLabels = !appState.showSatSpeedLabels;
+            const btn = document.getElementById('btn-toggle-kmh-tags');
+            if (btn) btn.textContent = `km/h: ${appState.showSatSpeedLabels ? 'ON' : 'OFF'}`;
+            renderSatelliteCanvas();
+        }
+
+        function cycleSatelliteViewMode() {
+            const modes = ['sat', 'hybrid', 'trace'];
+            const next = modes[(modes.indexOf(appState.satViewMode) + 1) % modes.length];
+            appState.satViewMode = next;
+            const btn = document.getElementById('btn-toggle-sat-mode');
+            if (btn) {
+                btn.textContent = next === 'hybrid' ? 'Vue: Hybride' : next === 'trace' ? 'Vue: Tracé' : 'Vue: Sat';
+            }
+            renderSatelliteCanvas();
+        }
+
+        function recenterSatelliteCanvas() {
+            renderSatelliteCanvas();
+            showToast('Carte satellite recentrée', 'info');
+        }
+
+        // Rendu Panneau 3 : Graphique Télémétrie km/h + Curseur Rouge Synchronisé
+        function renderTelemetryChartCanvas() {
+            const canvas = document.getElementById('mv-chart-canvas');
+            if (!canvas || !appState.telemetry.length) return;
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width;
+            const H = canvas.height;
+
+            ctx.fillStyle = '#05080f';
+            ctx.fillRect(0, 0, W, H);
+
+            const padL = 16;
+            const padR = 64;
+            const padT = 28;
+            const padB = 26;
+            const plotW = W - padL - padR;
+            const plotH = H - padT - padB;
+
+            const minVal = 60;
+            const maxVal = 220;
+
+            // Grille horizontale & étiquettes km/h
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+            ctx.lineWidth = 1;
+            const yTicks = [200, 150, 100];
+            yTicks.forEach((val) => {
+                const y = padT + (1 - (val - minVal) / (maxVal - minVal)) * plotH;
+                ctx.beginPath();
+                ctx.moveTo(padL, y);
+                ctx.lineTo(W - padR, y);
+                ctx.stroke();
+
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '700 11px JetBrains Mono, monospace';
+                ctx.textAlign = 'left';
+                ctx.fillText(`${val} km/h`, W - padR + 6, y + 4);
+            });
+
+            // Repères temporels (10s, 20s, 30s)
+            const maxTime = appState.telemetry[appState.telemetry.length - 1].tSec || 42;
+            [10, 20, 30].forEach((sec) => {
+                if (sec <= maxTime) {
+                    const x = padL + (sec / maxTime) * plotW;
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+                    ctx.beginPath();
+                    ctx.moveTo(x, padT);
+                    ctx.lineTo(x, H - padB);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.font = '700 11px JetBrains Mono, monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`${sec} s`, x, padT - 8);
+                }
+            });
+
+            // Courbe de vitesse en km/h
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            appState.telemetry.forEach((pt, i) => {
+                const x = padL + (i / Math.max(1, appState.telemetry.length - 1)) * plotW;
+                const norm = Math.max(0, Math.min(1, (pt.speedKmh - minVal) / (maxVal - minVal)));
+                const y = padT + (1 - norm) * plotH;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.stroke();
+
+            // Ligne verticale rouge du curseur
+            const curRatio = appState.cursorIndex / Math.max(1, appState.telemetry.length - 1);
+            const curX = padL + curRatio * plotW;
+
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(curX, 0);
+            ctx.lineTo(curX, H - padB);
+            ctx.stroke();
+        }
+
+        function renderMultiViewAll() {
+            renderTopCockpitCanvas();
+            renderSatelliteCanvas();
+            renderTelemetryChartCanvas();
+        }
+
+        function setupMultiViewInteractions() {
+            const chartCanvas = document.getElementById('mv-chart-canvas');
+            const satCanvas = document.getElementById('mv-satellite-canvas');
+
+            if (chartCanvas) {
+                const updateFromClientX = (clientX) => {
+                    if (!appState.telemetry.length) return;
+                    const rect = chartCanvas.getBoundingClientRect();
+                    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+                    appState.cursorIndex = Math.round(ratio * (appState.telemetry.length - 1));
+                    renderMultiViewAll();
+                };
+
+                chartCanvas.addEventListener('pointerdown', (e) => {
+                    appState.draggingChart = true;
+                    updateFromClientX(e.clientX);
+                });
+                window.addEventListener('pointermove', (e) => {
+                    if (appState.draggingChart) updateFromClientX(e.clientX);
+                });
+                window.addEventListener('pointerup', () => {
+                    appState.draggingChart = false;
+                });
+            }
+
+            if (satCanvas) {
+                satCanvas.addEventListener('click', (e) => {
+                    if (!appState.satHitPoints.length) return;
+                    const rect = satCanvas.getBoundingClientRect();
+                    const sx = (e.clientX - rect.left) * (satCanvas.width / Math.max(1, rect.width));
+                    const sy = (e.clientY - rect.top) * (satCanvas.height / Math.max(1, rect.height));
+
+                    let bestIdx = -1;
+                    let bestDist = 36;
+                    for (const hp of appState.satHitPoints) {
+                        const d = Math.hypot(sx - hp.x, sy - hp.y);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            bestIdx = hp.index;
+                        }
+                    }
+                    if (bestIdx >= 0) {
+                        appState.cursorIndex = bestIdx;
+                        renderMultiViewAll();
+                    }
+                });
+            }
+        }
+
+        // =====================================================================
+        // ONGLET 3 : CHRONO LIVE (SHIFT-LIGHT, DELTA, GPS & FORCES G)
+        // =====================================================================
+        function buildShiftLightBar() {
+            const bar = document.getElementById('shift-light-bar');
+            if (!bar) return;
+            bar.innerHTML = '';
+            for (let i = 0; i < 12; i++) {
+                const led = document.createElement('div');
+                led.className = 'shift-led';
+                led.id = `shift-led-${i}`;
+                bar.appendChild(led);
+            }
+        }
+
+        function updateShiftLight(rpm) {
+            const profile = VEHICLE_PROFILES[appState.vehicleKey] || VEHICLE_PROFILES.harley;
+            const ratio = Math.max(0, Math.min(1, rpm / Math.max(1, profile.redline)));
+            const litCount = Math.round(ratio * 12);
+
+            for (let i = 0; i < 12; i++) {
+                const el = document.getElementById(`shift-led-${i}`);
+                if (!el) continue;
+                el.classList.remove('active-green', 'active-yellow', 'active-red');
+                if (i < litCount) {
+                    if (i < 5) el.classList.add('active-green');
+                    else if (i < 9) el.classList.add('active-yellow');
+                    else el.classList.add('active-red');
+                }
+            }
+        }
+
+        function formatChronoMs(ms) {
+            const totalSec = Math.max(0, ms / 1000);
+            const mins = Math.floor(totalSec / 60);
+            const secs = Math.floor(totalSec % 60);
+            const centis = Math.floor((totalSec * 100) % 100);
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
+        }
+
+        function toggleLiveSession() {
+            const btn = document.getElementById('btn-toggle-session');
+            if (appState.chrono.running) {
+                appState.chrono.running = false;
+                if (btn) btn.textContent = '▶ Démarrer Chrono';
+                showToast('Chrono mis en pause', 'info');
+            } else {
+                appState.chrono.running = true;
+                appState.chrono.startTimeMs = performance.now() - appState.chrono.elapsedMs;
+                if (btn) btn.textContent = '⏸ Pause Chrono';
+                if (!appState.obd.connected && !appState.obd.demoActive) {
+                    startDemoObdLive();
+                }
+                showToast('Chrono Live démarré', 'success');
+            }
+        }
+
+        function markNewLap() {
+            if (appState.chrono.elapsedMs > 250) {
+                const lapTime = appState.chrono.elapsedMs;
+                appState.chrono.lastLapMs = lapTime;
+                if (appState.chrono.bestLapMs === null || lapTime < appState.chrono.bestLapMs) {
+                    appState.chrono.bestLapMs = lapTime;
+                }
+                const bestEl = document.getElementById('live-best-lap');
+                if (bestEl) bestEl.textContent = formatChronoMs(appState.chrono.bestLapMs);
+            }
+            appState.chrono.lapNumber += 1;
+            appState.chrono.startTimeMs = performance.now();
+            appState.chrono.elapsedMs = 0;
+            const lapEl = document.getElementById('live-lap-number');
+            if (lapEl) lapEl.textContent = String(appState.chrono.lapNumber);
+            showToast(`Début du tour ${appState.chrono.lapNumber}`, 'success');
+        }
+
+        function toggleAndroidGps() {
+            const statusEl = document.getElementById('live-gps-status');
+            if (!navigator.geolocation) {
+                showToast('Géolocalisation non disponible sur cet appareil', 'error');
+                return;
+            }
+            if (appState.chrono.gpsActive) {
+                if (appState.chrono.gpsWatchId !== null) {
+                    navigator.geolocation.clearWatch(appState.chrono.gpsWatchId);
+                }
+                appState.chrono.gpsActive = false;
+                if (statusEl) statusEl.textContent = 'GPS: Arrêté';
+                showToast('GPS Android arrêté', 'info');
+                return;
+            }
+
+            if (statusEl) statusEl.textContent = 'GPS: Recherche...';
+            appState.chrono.gpsActive = true;
+            appState.chrono.gpsWatchId = navigator.geolocation.watchPosition(
+                (pos) => {
+                    const spdKmh = typeof pos.coords.speed === 'number' && !Number.isNaN(pos.coords.speed)
+                        ? pos.coords.speed * 3.6
+                        : null;
+                    if (spdKmh !== null && !appState.obd.connected) {
+                        appState.obd.data.speedKmh = spdKmh;
+                    }
+                    if (statusEl) {
+                        statusEl.textContent = `GPS: ±${Math.round(pos.coords.accuracy || 5)}m`;
+                    }
+                },
+                (err) => {
+                    if (statusEl) statusEl.textContent = 'GPS: Refusé/Indispo';
+                    showToast(`GPS : ${err.message}`, 'warning');
+                },
+                { enableHighAccuracy: true, maximumAge: 500, timeout: 8000 }
+            );
+        }
+
+        function syncLiveChronoFromObd() {
+            const d = appState.obd.data;
+            const rpmText = document.getElementById('live-rpm-text');
+            const speedText = document.getElementById('live-speed-kmh');
+            const thrText = document.getElementById('live-throttle-pct');
+            const thrBar = document.getElementById('live-throttle-bar');
+            const brkText = document.getElementById('live-brake-pct');
+            const brkBar = document.getElementById('live-brake-bar');
+
+            if (rpmText) rpmText.textContent = `${Math.round(d.rpm)} RPM`;
+            if (speedText) speedText.textContent = `${Math.round(d.speedKmh)} km/h`;
+
+            const thr = Math.max(0, Math.min(100, Math.round(d.throttlePct)));
+            const brk = thr < 8 ? Math.min(100, Math.max(0, Math.round((110 - d.speedKmh) * 0.8))) : 0;
+
+            if (thrText) thrText.textContent = `${thr}%`;
+            if (thrBar) thrBar.style.width = `${thr}%`;
+            if (brkText) brkText.textContent = `${brk}%`;
+            if (brkBar) brkBar.style.width = `${brk}%`;
+
+            updateShiftLight(d.rpm);
+
+            const latG = Number(((thr - 45) / 80).toFixed(2));
+            const lonG = Number(((d.speedKmh - 120) / 90).toFixed(2));
+            drawLiveGForceCanvas(latG, lonG);
+        }
+
+        function drawLiveGForceCanvas(latG, lonG) {
+            const canvas = document.getElementById('live-gforce-canvas');
+            const latEl = document.getElementById('live-lat-g');
+            const lonEl = document.getElementById('live-lon-g');
+            if (latEl) latEl.textContent = `Latérale : ${latG.toFixed(2)} G`;
+            if (lonEl) lonEl.textContent = `Longit. : ${lonG.toFixed(2)} G`;
+            if (!canvas) return;
+
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width;
+            const H = canvas.height;
+            const cx = W / 2;
+            const cy = H / 2;
+            const r = 52;
+
+            ctx.clearRect(0, 0, W, H);
+            ctx.fillStyle = '#070b12';
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(cx, cy, r * 0.5, 0, Math.PI * 2);
+            ctx.moveTo(cx - r, cy);
+            ctx.lineTo(cx + r, cy);
+            ctx.moveTo(cx, cy - r);
+            ctx.lineTo(cx, cy + r);
+            ctx.stroke();
+
+            const dotX = cx + Math.max(-1, Math.min(1, latG)) * (r - 8);
+            const dotY = cy - Math.max(-1, Math.min(1, lonG)) * (r - 8);
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        setInterval(() => {
+            if (!appState.chrono.running) return;
+            appState.chrono.elapsedMs = performance.now() - appState.chrono.startTimeMs;
+            const disp = document.getElementById('live-chrono-display');
+            if (disp) disp.textContent = formatChronoMs(appState.chrono.elapsedMs);
+
+            const deltaEl = document.getElementById('live-delta-val');
+            if (deltaEl) {
+                const deltaSec = Math.sin(appState.chrono.elapsedMs / 1800) * 0.45;
+                deltaEl.textContent = `${deltaSec >= 0 ? '+' : ''}${deltaSec.toFixed(2)}s`;
+                deltaEl.className = `text-sm sm:text-base font-mono-num font-extrabold mt-0.5 ${deltaSec <= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+            }
+        }, 50);
+
+        // =====================================================================
+        // ONGLET 4 : DONNÉES, EXPORTS CSV / JSON & CAPTURE HUD
+        // =====================================================================
+        function renderSamplesTable() {
+            const tbody = document.getElementById('telemetry-samples-tbody');
+            const summary = document.getElementById('export-summary-text');
+            if (summary) {
+                summary.textContent = `${appState.telemetry.length} échantillons enregistrés • Unité vitesse : km/h`;
+            }
+            if (!tbody) return;
+
+            const rows = appState.telemetry.slice(0, 60).map((pt, idx) => `
+                <tr class="hover:bg-cockpit-card/60">
+                    <td class="p-2 text-slate-400">${idx + 1}</td>
+                    <td class="p-2">${pt.tSec.toFixed(1)}</td>
+                    <td class="p-2 text-cyan-300 font-bold">${pt.speedKmh.toFixed(1)} km/h</td>
+                    <td class="p-2 text-amber-300">${pt.rpm}</td>
+                    <td class="p-2 text-emerald-300">${pt.throttlePct}%</td>
+                    <td class="p-2 text-rose-300">${appState.obd.data.coolantC !== null ? Math.round(appState.obd.data.coolantC) + '°C' : '89°C'}</td>
+                    <td class="p-2 text-slate-400">${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}</td>
+                </tr>
+            `).join('');
+            tbody.innerHTML = rows;
+        }
+
+        function triggerDownload(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exportTelemetryCsv() {
+            const header = 'index,time_s,speed_kmh,rpm,throttle_pct,brake_pct,gear,lat,lon\n';
+            const lines = appState.telemetry.map((p, i) =>
+                `${i},${p.tSec},${p.speedKmh},${p.rpm},${p.throttlePct},${p.brakePct},${p.gear},${p.lat},${p.lon}`
+            ).join('\n');
+            triggerDownload(header + lines, `racechrono_${appState.vehicleKey}_kmh.csv`, 'text/csv;charset=utf-8;');
+            showToast('Export CSV (km/h) téléchargé', 'success');
+        }
+
+        function exportTelemetryJson() {
+            const payload = JSON.stringify({
+                app: 'RaceChrono Pro Android Edition',
+                vehicle: appState.vehicleKey,
+                speedUnit: 'km/h',
+                obdLive: appState.obd.data,
+                samples: appState.telemetry
+            }, null, 2);
+            triggerDownload(payload, `racechrono_${appState.vehicleKey}_kmh.json`, 'application/json');
+            showToast('Export JSON (km/h) téléchargé', 'success');
+        }
+
+        function captureMultiViewSnapshot() {
+            const topCanvas = document.getElementById('mv-top-canvas');
+            const satCanvas = document.getElementById('mv-satellite-canvas');
+            const chartCanvas = document.getElementById('mv-chart-canvas');
+            if (!topCanvas || !satCanvas || !chartCanvas) return;
+
+            const merged = document.createElement('canvas');
+            merged.width = 900;
+            merged.height = topCanvas.height + satCanvas.height + chartCanvas.height;
+            const mctx = merged.getContext('2d');
+
+            mctx.drawImage(topCanvas, 0, 0, merged.width, topCanvas.height);
+            mctx.drawImage(satCanvas, 0, topCanvas.height, merged.width, satCanvas.height);
+            mctx.drawImage(chartCanvas, 0, topCanvas.height + satCanvas.height, merged.width, chartCanvas.height);
+
+            const pngUrl = merged.toDataURL('image/png');
+            const a = document.createElement('a');
+            a.href = pngUrl;
+            a.download = `racechrono_hud_${appState.vehicleKey}.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showToast('Capture HUD (.PNG) enregistrée', 'success');
+        }
+
+        // =====================================================================
+        // INITIALISATION AU CHARGEMENT
+        // =====================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            checkBleEnvironment();
+            buildShiftLightBar();
+            onVehicleChange();
+            appState.telemetry = createTelemetryDataset();
+            appState.cursorIndex = 105;
+            setupMultiViewInteractions();
+            updateAllObdDisplays();
+            renderMultiViewAll();
+            renderSamplesTable();
+        });
+    </script>
+</body>
+</html>
